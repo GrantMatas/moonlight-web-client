@@ -1,0 +1,8 @@
+{
+  "serverExe": "web-server.exe",
+  "serverArgs": "",
+  "port": 8443,
+  "publicUrl": "",
+  "logDir": "logs",
+  "maxLogMB": 25
+}

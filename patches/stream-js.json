@@ -1,0 +1,42 @@
+{
+  "target": "static/stream.js",
+  "tested_with": "moonlight-web-stream v3.0.2",
+  "patches": [
+    {
+      "id": "controller-button-order",
+      "description": "Send A/B and X/Y to the host in the right order (the bundled table had them swapped).",
+      "find": "const Es=[\"b\",\"a\",\"y\",\"x\",\"lb\",\"rb\",",
+      "replace": "const Es=[\"a\",\"b\",\"x\",\"y\",\"lb\",\"rb\","
+    },
+    {
+      "id": "rumble-null-guard",
+      "description": "Don't throw 'Object.assign requires that input parameter not be null' when a rumble packet arrives for a pad with no rumble state yet.",
+      "find": "setGamepadEffect(e,t,n){const r=this.gamepadRumbleCurrent[e];Object.assign(r,n)}",
+      "replace": "setGamepadEffect(e,t,n){const r=this.gamepadRumbleCurrent[e]||(this.gamepadRumbleCurrent[e]={lowFrequencyMotor:0,highFrequencyMotor:0,leftTrigger:0,rightTrigger:0});Object.assign(r,n)}"
+    },
+    {
+      "id": "wheel-hook",
+      "description": "Route mouse wheel / trackpad scrolling through the extras' scroll engine (scaling, axis lock, batching).",
+      "find": "onMouseWheel(e){this.sendAccumulatedScroll(e.deltaX,-e.deltaY)}",
+      "replace": "onMouseWheel(e){if(window.mlxWheel)return void window.mlxWheel(e,(x,y)=>this.sendAccumulatedScroll(x,y));this.sendAccumulatedScroll(e.deltaX,-e.deltaY)}"
+    },
+    {
+      "id": "touch-scroll-hook",
+      "description": "Route two-finger touch scrolling through the extras' scroll engine (scaling, axis lock, momentum).",
+      "find": "\"scroll\"==this.touchMouseAction)this.sendAccumulatedScroll(1*-r,1*o);",
+      "replace": "\"scroll\"==this.touchMouseAction)window.mlxTouchScroll?window.mlxTouchScroll(-r,o,(x,y)=>this.sendAccumulatedScroll(x,y)):this.sendAccumulatedScroll(-r,o);"
+    },
+    {
+      "id": "wheel-skip-zero-axis",
+      "description": "Don't send a horizontal scroll of 0 with every vertical scroll (and vice versa).",
+      "find": "sendMouseWheel(e,t){var n,r;null===(n=this.controlStream)||void 0===n||n.send(new Mo.MouseScrollHorizontal({scrollX:e})),null===(r=this.controlStream)||void 0===r||r.send(new Mo.MouseScrollVertical({scrollY:t}))}",
+      "replace": "sendMouseWheel(e,t){var n,r;0!=e&&(null===(n=this.controlStream)||void 0===n||n.send(new Mo.MouseScrollHorizontal({scrollX:e}))),0!=t&&(null===(r=this.controlStream)||void 0===r||r.send(new Mo.MouseScrollVertical({scrollY:t})))}"
+    },
+    {
+      "id": "controller-state-resend",
+      "description": "Controller packets go over an unreliable channel and were only sent on change, so a lost 'released' packet left sticks/buttons stuck. Resend the latest state for 1.5 s after each change, then once a second.",
+      "find": "const r=Ms(n,this.config.controllerConfig);Ps(r,t.oldState)||(t.oldState=r,this.sendController(e,r))",
+      "replace": "const r=Ms(n,this.config.controllerConfig),q=performance.now();Ps(r,t.oldState)?q-(t.mlxSent||0)>(q-(t.mlxChanged||0)<1500?100:1000)&&(t.mlxSent=q,this.sendController(e,r)):(t.oldState=r,t.mlxChanged=t.mlxSent=q,this.sendController(e,r))"
+    }
+  ]
+}

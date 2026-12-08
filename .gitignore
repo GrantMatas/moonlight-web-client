@@ -1,0 +1,6 @@
+build/
+*.exe
+*.ico
+*.png
+tray-config.json
+logs/

@@ -43,6 +43,12 @@
       "description": "Web Socket transport on Safari: skip the pipeline that decodes in a worker and transfers the video track back to the page (Safari throws DataCloneError, so there's no video and a 'null' error). Falls back to decoding on the page and drawing to a canvas. Enabled by window.mlxNoWorkerTrack, set in fixes.js.",
       "find": "{pipes:[_a,pl,Il,hl],output:Ea},",
       "replace": "...(window.mlxNoWorkerTrack?[]:[{pipes:[_a,pl,Il,hl],output:Ea}]),"
+    },
+    {
+      "id": "fast-websocket-fallback",
+      "description": "Give WebRTC 4 s (not 15 s) to connect before Auto falls back to Web Socket, so restrictive networks connect faster.",
+      "find": "ks(15e3).then(()=>\"failednoconnect\")",
+      "replace": "ks(4e3).then(()=>\"failednoconnect\")"
     }
   ]
 }

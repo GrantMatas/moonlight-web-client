@@ -23,7 +23,7 @@ try {
     & "$tmp\make-icon.exe" "$tmp\tray.ico"
     if ($LASTEXITCODE) { throw "icon generation failed" }
     & $csc /nologo /target:winexe "/out:$OutDir\MoonlightWebTray.exe" "/win32icon:$tmp\tray.ico" "/resource:$tmp\tray.ico,tray.ico" `
-        /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll /r:System.Web.Extensions.dll "$src\MoonlightWebTray.cs"
+        /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll /r:System.Web.Extensions.dll "$src\MoonlightWebTray.cs" "$src\DisplayScale.cs"
     if ($LASTEXITCODE) { throw "MoonlightWebTray.cs failed to compile" }
     Write-Host "    built $OutDir\MoonlightWebTray.exe"
 } finally {

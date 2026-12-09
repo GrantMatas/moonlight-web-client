@@ -9,7 +9,7 @@ This project isn't affiliated with moonlight-web-stream, Moonlight, Apollo or Su
 **Stream page**
 - **Side menu.** A slim tab on the left edge (drag it up or down) opens a drawer with:
   - input mode, scrolling options and controller options
-  - a display switcher
+  - a display switcher and a text size (Windows display scale) control
   - mouse lock, keyboard, fullscreen and the stats overlay
   - the app's own settings
   - Exit, which asks you to tap twice so you don't leave by accident
@@ -29,6 +29,7 @@ This project isn't affiliated with moonlight-web-stream, Moonlight, Apollo or Su
   - touch swipes keep gliding after you lift your fingers
   - Speed, Smooth/Steps and Reverse options
 - **Web Socket video on iPad and Mac Safari.** With Data Transport set to Web Socket, Safari showed no video and a "null" error. It now decodes on the page and draws to a canvas (see `safari-websocket-video` below).
+- **Text size.** Menu → Display → Text size sets Windows' display scale (100–200%) for the display you're streaming. **Match all displays** then sets every other display to the percentage that makes text look the same size, using each display's resolution, so the taskbar and windows don't change size when you switch displays. For example, 1440p screens at 200% match a 1080p screen at 150%. Needs the tray app on the host and `x` and `h` for every display in `config.js`.
 - **Debug log.** Menu → Debug log shows the app's log, every error with where it came from, and which video features and codecs the browser supports, with a Copy button. Useful on devices without developer tools. You can also add `?debuglog` to the stream page's address to open it automatically.
 - **Network status.** A connection line in the menu, and a dismissible alert when the network is causing lag.
 - **Cleaner notifications.** Harmless browser errors (pointer lock or fullscreen refused, and similar) are hidden. Repeats are grouped, at most three show at once, and you tap one to dismiss it.
@@ -44,6 +45,7 @@ This project isn't affiliated with moonlight-web-stream, Moonlight, Apollo or Su
 | `controller-state-resend` | Controller updates use a channel that drops lost packets, and were only sent on change. A lost "released" packet left a stick or button stuck. The latest state is now resent for 1.5 s after each change, then once a second. |
 | `wheel-hook`, `touch-scroll-hook` | Mouse-wheel and touch scrolling go through the extras' scroll handling. |
 | `wheel-skip-zero-axis` | Every scroll also sent a scroll of 0 on the other axis. |
+| `fast-websocket-fallback` | With Data Transport on Auto, a blocked WebRTC connection took 15 s to give up before falling back to Web Socket. It now gives up after 4 s. WebRTC normally connects in a second or two where it works. |
 | `safari-websocket-video` | With the Web Socket transport, Safari picked a pipeline that decodes in a worker and hands the video track back to the page, which Safari doesn't allow (`DataCloneError`). There was no video, only a "null" error. That pipeline is now skipped where the handoff isn't supported, so video is decoded on the page and drawn to a canvas. |
 
 **Tray app** (Windows):
@@ -51,6 +53,7 @@ This project isn't affiliated with moonlight-web-stream, Moonlight, Apollo or Su
 - Restarts the server if it stops.
 - Starts when you sign in.
 - Menu: open the site, copy links, start, stop or restart the server, show the log, and toggle Start with Windows.
+- **Display scale.** A Display scale submenu shows each display's Windows scale and lets you change it. The tray app also receives the stream menu's Text size buttons as Ctrl+Alt+Shift shortcuts: 1–0, Q–P and A–G (five per display, displays numbered left to right) and M (Make all displays match). Other programs can't use those shortcuts while the tray app is running.
 
 ## Requirements
 
@@ -90,8 +93,9 @@ window.MLX_CONFIG = {
 };
 ```
 
-- `x` is optional and only sorts the buttons left to right.
+- `x` is optional and sorts the buttons left to right.
 - `w` and `h` are optional and show as a label.
+- For Text size, list **every** display with its real `x` and `h`. The tray app numbers displays by their left edge, so the order here has to match Windows. Without them, the Text size control is hidden.
 - Use `monitors: []` to hide the Display section.
 - The installer never overwrites this file.
 
@@ -113,7 +117,7 @@ Restart the tray app after editing it.
 
 - **[Tailscale](https://tailscale.com) (recommended).** Open `https://<your PC's Tailscale IP>:8443` on the other device. Video can go directly between the devices, which gives the lowest latency, and nothing is exposed to the internet.
 - **Cloudflare Tunnel.** Point a public hostname at `https://<LAN or Tailscale IP>:8443`, and turn on **No TLS Verify** under the route's TLS settings, because moonlight-web-stream uses a self-signed certificate.
-  - The direct video connection (WebRTC) often can't get through, for example on school or work networks that block UDP, or when the PC uses a VPN exit node. The app then falls back to Web Socket, which runs over the same HTTPS connection as the page, but only after WebRTC times out (about 20 s). To skip that wait, set **Data Transport** to **Web Socket** in the app's settings on that device. Web Socket uses TCP, so it adds some delay and stutters more on a bad network: lower the resolution and bitrate if needed.
+  - The direct video connection (WebRTC) often can't get through, for example on school or work networks that block UDP, or when the PC uses a VPN exit node. The app then falls back to Web Socket, which runs over the same HTTPS connection as the page, but only after WebRTC times out (about 4 s with the `fast-websocket-fallback` patch). To skip that wait, set **Data Transport** to **Web Socket** in the app's settings on that device. Web Socket uses TCP, so it adds some delay and stutters more on a bad network: lower the resolution and bitrate if needed.
   - Cloudflare's terms limit serving video through its network on non-Enterprise plans. Check that your use is allowed.
   - The page will be on the public internet. Use a strong, unique password, and consider putting a login gate such as Cloudflare Access in front of it.
   - If the PC sends its traffic through a VPN exit node, the tunnel may fail to connect: it needs outbound port 7844. In that case, run `cloudflared` on another machine that can reach the PC.

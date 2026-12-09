@@ -614,3 +614,6 @@ html:has(body.stream), body.stream { overflow: hidden !important; overscroll-beh
 /* host status badge: only show it when the app actually set an icon (offline / not paired).
    With an empty src Safari drew its "missing image" glyph inside the badge circle. */
 .host-image-overlay:not([src*=".svg"]):not([src*=".png"]) { display: none !important; }
+
+/* display scale (stream menu > Display) */
+#mlx-menu .mm-scale button, #mlx-menu .mm-scale-all button { flex: 1 1 0; min-width: 0; padding: 0 4px !important; }

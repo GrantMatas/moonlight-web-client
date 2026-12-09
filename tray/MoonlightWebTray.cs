@@ -13,6 +13,7 @@ using System.Management;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
@@ -74,7 +75,8 @@ class TrayApp : ApplicationContext
     readonly TrayConfig cfg;
     readonly string baseDir, serverExe, serverDir, logPath, prevLogPath;
     readonly NotifyIcon tray;
-    readonly ToolStripMenuItem statusItem, startStopItem, restartItem, startupItem;
+    readonly ToolStripMenuItem statusItem, startStopItem, restartItem, startupItem, scaleItem;
+    ScaleHotkeys hotkeys;
     readonly System.Windows.Forms.Timer watch;
     readonly Icon iconOn, iconOff;
     readonly object logLock = new object();
@@ -128,11 +130,15 @@ class TrayApp : ApplicationContext
         items.Add(new ToolStripMenuItem("Show log", null, delegate { ShowLog(); }));
         items.Add(new ToolStripMenuItem("Open folder", null, delegate { Process.Start("explorer.exe", "\"" + serverDir + "\""); }));
         items.Add(new ToolStripSeparator());
+        scaleItem = new ToolStripMenuItem("Display scale");
+        scaleItem.DropDownItems.Add("(loading)");
+        items.Add(scaleItem);
+        items.Add(new ToolStripSeparator());
         startupItem = new ToolStripMenuItem("Start with Windows", null, delegate { ToggleStartup(); });
         items.Add(startupItem);
         items.Add(new ToolStripMenuItem("Quit", null, delegate { Quit(); }));
         menu.Items.AddRange(items.ToArray());
-        menu.Opening += delegate { startupItem.Checked = StartupEnabled(); };
+        menu.Opening += delegate { startupItem.Checked = StartupEnabled(); BuildScaleMenu(); };
 
         tray = new NotifyIcon { Icon = iconOff, Text = "Moonlight Web", ContextMenuStrip = menu, Visible = true };
         tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Open(hasPublic ? cfg.PublicUrl : LocalUrl()); };
@@ -147,6 +153,54 @@ class TrayApp : ApplicationContext
         if (cfgError != null) Balloon("tray-config.json has an error", cfgError + " Using defaults.", ToolTipIcon.Warning);
         EnsureServer();
         UpdateUi();
+        hotkeys = new ScaleHotkeys(OnScaleHotkey);
+    }
+
+    // ---------- display scale ----------
+    // Hotkeys (sent by the stream menu): Ctrl+Alt+Shift+<key>. Monitors are numbered left to right.
+    // Monitor n (0-4) at 100/125/150/175/200% = ScaleHotkeys.Keys[n*5 + step]; M = make all match.
+    void OnScaleHotkey(int index)
+    {
+        var mons = DisplayScale.List();
+        if (index == ScaleHotkeys.MatchIndex) { MatchAll(mons); return; }
+        int mon = index / 5, step = index % 5;
+        if (mon >= mons.Count) return;
+        DisplayScale.Set(mons[mon], DisplayScale.Steps[step]);
+    }
+
+    void MatchAll(List<MonitorScale> mons)
+    {
+        foreach (var m in mons)
+        {
+            int want = DisplayScale.MatchScale(m);
+            if (m.Current != want) DisplayScale.Set(m, want);
+        }
+    }
+
+    void BuildScaleMenu()
+    {
+        scaleItem.DropDownItems.Clear();
+        List<MonitorScale> mons;
+        try { mons = DisplayScale.List(); } catch { mons = new List<MonitorScale>(); }
+        if (mons.Count == 0) { scaleItem.DropDownItems.Add(new ToolStripMenuItem("Couldn't read displays") { Enabled = false }); return; }
+        var match = new ToolStripMenuItem("Make all displays match", null, delegate { MatchAll(DisplayScale.List()); });
+        match.ToolTipText = "Text looks the same size on every display (like 1080p at 100%)";
+        scaleItem.DropDownItems.Add(match);
+        scaleItem.DropDownItems.Add(new ToolStripSeparator());
+        for (int i = 0; i < mons.Count; i++)
+        {
+            var m = mons[i];
+            var item = new ToolStripMenuItem(string.Format("Display {0} ({1}x{2}): {3}%", i + 1, m.Width, m.Height, m.Current));
+            foreach (int s in DisplayScale.Steps)
+            {
+                if (s < m.Min || s > m.Max) continue;
+                int pct = s; var mm = m;
+                var opt = new ToolStripMenuItem(pct + "%" + (pct == m.Recommended ? " (recommended)" : ""), null, delegate { DisplayScale.Set(mm, pct); });
+                opt.Checked = pct == m.Current;
+                item.DropDownItems.Add(opt);
+            }
+            scaleItem.DropDownItems.Add(item);
+        }
     }
 
     // ---------- server process ----------
@@ -406,6 +460,7 @@ class TrayApp : ApplicationContext
     {
         try { watch.Stop(); } catch { }
         try { tray.Visible = false; } catch { }
+        try { if (hotkeys != null) hotkeys.Dispose(); } catch { }
         lock (logLock) { if (log != null) { try { log.Dispose(); } catch { } log = null; } }
     }
 
@@ -445,5 +500,49 @@ class TrayApp : ApplicationContext
             }
         }
         catch { return src; }
+    }
+}
+
+// Receives the display scale hotkeys (Ctrl+Alt+Shift+key).
+class ScaleHotkeys : NativeWindow, IDisposable
+{
+    public const string Keys = "1234567890QWERTYUIOPASDFG"; // 5 monitors x 100/125/150/175/200%
+    public const int MatchIndex = 100;                         // Ctrl+Alt+Shift+M
+    const int WM_HOTKEY = 0x0312;
+    const uint MOD_ALT = 1, MOD_CONTROL = 2, MOD_SHIFT = 4, MOD_NOREPEAT = 0x4000;
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+    readonly Action<int> handler;
+    readonly List<int> ids = new List<int>();
+
+    public ScaleHotkeys(Action<int> onHotkey)
+    {
+        handler = onHotkey;
+        CreateHandle(new CreateParams());
+        for (int i = 0; i < Keys.Length; i++) Register(i, Keys[i]);
+        Register(MatchIndex, 'M');
+    }
+
+    void Register(int id, char key)
+    {
+        if (RegisterHotKey(Handle, id, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, (uint)key)) ids.Add(id);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WM_HOTKEY)
+        {
+            int id = m.WParam.ToInt32();
+            try { handler(id); } catch { }
+            return;
+        }
+        base.WndProc(ref m);
+    }
+
+    public void Dispose()
+    {
+        foreach (int id in ids) UnregisterHotKey(Handle, id);
+        ids.Clear();
+        DestroyHandle();
     }
 }

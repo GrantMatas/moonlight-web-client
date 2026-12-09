@@ -42,19 +42,32 @@
       ctrlKey: !!mods.ctrl, altKey: !!mods.alt, shiftKey: !!mods.shift,
     }));
   }
-  // Apollo/Sunshine: Ctrl+Alt+Shift+F<n> switches the streamed display.
-  function sendSwitch(fkey) {
+  // Sends Ctrl+Alt+Shift+<code> to the host.
+  function sendCombo(code, key) {
     const m0 = {}, m1 = { ctrl: 1 }, m2 = { ctrl: 1, alt: 1 }, m3 = { ctrl: 1, alt: 1, shift: 1 };
     fire("keydown", "ControlLeft", "Control", m1);
     fire("keydown", "AltLeft", "Alt", m2);
     fire("keydown", "ShiftLeft", "Shift", m3);
-    fire("keydown", fkey, fkey, m3);
+    fire("keydown", code, key, m3);
     setTimeout(() => {
-      fire("keyup", fkey, fkey, m3);
+      fire("keyup", code, key, m3);
       fire("keyup", "ShiftLeft", "Shift", m2);
       fire("keyup", "AltLeft", "Alt", m1);
       fire("keyup", "ControlLeft", "Control", m0);
     }, 60);
+  }
+  // Apollo/Sunshine: Ctrl+Alt+Shift+F<n> switches the streamed display.
+  const sendSwitch = (fkey) => sendCombo(fkey, fkey);
+
+  // Windows display scaling, handled by the tray app on the host (MoonlightWebTray.exe).
+  // Ctrl+Alt+Shift+SCALE_KEYS[n*5 + step]: display n (numbered left to right by x) at SCALES[step].
+  // Needs x and h for every display in MLX_CONFIG.monitors.
+  const SCALES = [100, 125, 150, 175, 200];
+  const SCALE_KEYS = "1234567890QWERTYUIOPASDFG";
+  const keyCode = (ch) => (/\d/.test(ch) ? "Digit" : "Key") + ch;
+  function sendScale(monIndex, step) {
+    const ch = SCALE_KEYS[monIndex * 5 + step];
+    if (ch) sendCombo(keyCode(ch), ch);
   }
   function captureMouse() {
     if (!pointerLockSupported) return;
@@ -124,6 +137,10 @@
       <section class="mm-sec mm-display">
         <div class="mm-label">Display</div>
         <div class="mm-map"></div>
+        <div class="mm-row mm-scale-row"><span>Text size</span></div>
+        <div class="mm-seg mm-seg-sm mm-scale mm-scale-row"></div>
+        <div class="mm-seg mm-seg-sm mm-scale-all mm-scale-row"><button type="button">Match all displays</button></div>
+        <p class="mm-hint mm-scale-hint">Pick a size for the display you're on, then Match sets the others so text looks the same size on every display.</p>
       </section>
 
       <section class="mm-sec mm-list">
@@ -222,6 +239,49 @@
     });
     map.appendChild(b);
   });
+
+  // ---- display scale ----
+  const byX = monitors.every((m) => m.h) ? [...monitors].sort((a, b) => (a.x || 0) - (b.x || 0)) : [];
+  const scaleSeg = $(".mm-scale", menu);
+  scaleSeg.innerHTML = SCALES.map((v, i) => `<button type="button" data-step="${i}">${v}%</button>`).join("");
+  const activeMon = () => byX.find((m) => m.key === active) || byX[0];
+  scaleSeg.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const m = activeMon(); if (!m) return;
+    if (!streamUp()) return toast("The stream hasn't started yet");
+    const step = +b.dataset.step;
+    sendScale(byX.indexOf(m), step);
+    toast(`${m.name} display: ${SCALES[step]}%`);
+  });
+  // "Match" keeps the display you're on at the picked percentage and gives every other display the
+  // percentage whose effective height (pixels / scale) is closest, so text is the same size on all of them.
+  let pickedStep = 1;
+  const allBtn = $(".mm-scale-all button", menu);
+  const markPicked = () => {
+    $$("button", scaleSeg).forEach((x) => x.classList.toggle("on", +x.dataset.step === pickedStep));
+    allBtn.textContent = `Match all displays to ${activeMon()?.name || "this"} at ${SCALES[pickedStep]}%`;
+  };
+  const matchStep = (m, target) => {
+    let best = 0;
+    SCALES.forEach((v, i) => {
+      if (Math.abs(m.h * 100 / v - target) < Math.abs(m.h * 100 / SCALES[best] - target)) best = i;
+    });
+    return best;
+  };
+  scaleSeg.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (b) { pickedStep = +b.dataset.step; markPicked(); }
+  });
+  allBtn.addEventListener("click", () => {
+    const ref = activeMon(); if (!ref) return;
+    if (!streamUp()) return toast("The stream hasn't started yet");
+    const target = ref.h * 100 / SCALES[pickedStep];
+    const plan = byX.map((m) => (m === ref ? pickedStep : matchStep(m, target)));
+    plan.forEach((step, i) => setTimeout(() => sendScale(i, step), i * 1500));
+    toast(byX.map((m, i) => `${m.name} ${SCALES[plan[i]]}%`).join(" · "));
+  });
+  $$(".mm-map button", menu).forEach((x) => x.addEventListener("click", () => setTimeout(markPicked)));
+  markPicked();
+  if (!byX.length) $$(".mm-scale-row, .mm-scale-hint", menu).forEach((el) => el.remove());
 
   // ---- list actions ----
   const actions = {

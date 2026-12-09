@@ -131,6 +131,7 @@
         <button class="mm-item" data-act="keyboard" type="button">${svg("keyboard")}<span>Keyboard</span><em>${coarse ? "or 3-finger tap" : ""}</em></button>
         <button class="mm-item" data-act="fullscreen" type="button">${svg("full")}<span>Fullscreen</span><em class="mm-state"></em></button>
         <button class="mm-item" data-act="stats" type="button">${svg("stats")}<span>Stats overlay</span><em></em></button>
+        <button class="mm-item" data-act="debuglog" type="button">${svg("stats")}<span>Debug log</span><em></em></button>
         <button class="mm-item" data-act="more" type="button">${svg("sliders")}<span>Send keys &amp; input settings</span>${svg("chev")}</button>
         <label class="mm-item mm-switch">${svg("mouse")}<span>Lock mouse on click</span><input type="checkbox"></label>
       </section>
@@ -236,6 +237,7 @@
       }
     },
     stats() { close(); if (!clickApp("stats")) toast("The stream hasn't started yet"); },
+    debuglog() { close(); if (window.mlxShowDebugLog) window.mlxShowDebugLog(); else toast("Debug log isn't loaded"); },
     more() {
       close();
       const root = document.getElementById("sidebar-root");

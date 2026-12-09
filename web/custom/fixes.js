@@ -6,6 +6,25 @@
 (function () {
   "use strict";
 
+  // ---------- 0. WebSocket video on Safari ----------
+  // The app's first WebSocket video pipeline decodes in a worker and transfers the resulting
+  // MediaStreamTrack back to the page. Safari has VideoTrackGenerator in workers but can't transfer
+  // tracks (DataCloneError -> "null" popup, no video). stream.js is patched to skip that pipeline
+  // when this flag is set, so it falls back to VideoDecoder + canvas on the page.
+  window.mlxNoWorkerTrack = (function () {
+    try {
+      if (/Apple/.test(navigator.vendor || "")) return true;
+      const c = document.createElement("canvas");
+      if (!c.captureStream) return true;
+      const t = c.captureStream().getVideoTracks()[0];
+      if (!t) return true;
+      const ch = new MessageChannel();
+      ch.port1.postMessage(t, [t]);
+      ch.port1.close(); ch.port2.close();
+      return false;
+    } catch (e) { return true; }
+  })();
+
   // ---------- 1. filter benign errors ----------
   const BENIGN = [
     /pointer ?lock/i, /WrongDocumentError/, /requestPointerLock/i,

@@ -37,6 +37,12 @@
       "description": "Controller packets go over an unreliable channel and were only sent on change, so a lost 'released' packet left sticks/buttons stuck. Resend the latest state for 1.5 s after each change, then once a second.",
       "find": "const r=Ms(n,this.config.controllerConfig);Ps(r,t.oldState)||(t.oldState=r,this.sendController(e,r))",
       "replace": "const r=Ms(n,this.config.controllerConfig),q=performance.now();Ps(r,t.oldState)?q-(t.mlxSent||0)>(q-(t.mlxChanged||0)<1500?100:1000)&&(t.mlxSent=q,this.sendController(e,r)):(t.oldState=r,t.mlxChanged=t.mlxSent=q,this.sendController(e,r))"
+    },
+    {
+      "id": "safari-websocket-video",
+      "description": "Web Socket transport on Safari: skip the pipeline that decodes in a worker and transfers the video track back to the page (Safari throws DataCloneError, so there's no video and a 'null' error). Falls back to decoding on the page and drawing to a canvas. Enabled by window.mlxNoWorkerTrack, set in fixes.js.",
+      "find": "{pipes:[_a,pl,Il,hl],output:Ea},",
+      "replace": "...(window.mlxNoWorkerTrack?[]:[{pipes:[_a,pl,Il,hl],output:Ea}]),"
     }
   ]
 }

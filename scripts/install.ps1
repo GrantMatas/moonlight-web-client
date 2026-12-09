@@ -86,9 +86,11 @@ Get-ChildItem (Join-Path $repo 'web\custom') -File | ForEach-Object {
 
 # ---------- 3. hook the extras into the pages ----------
 Step "Adding the extras to the pages"
-$head = '<script src=custom/config.js></script><script src=custom/fixes.js></script><script src=custom/net-quality.js></script><script src=custom/touch-gamepad.js></script>'
-$tail = '<script src=custom/stream-extras.js></script><link rel=stylesheet href=custom/theme.css>'
-$css = '<link rel=stylesheet href=custom/theme.css>'
+# ?v= makes browsers (Safari especially) load the new files instead of cached copies
+$v = Get-Date -Format 'yyyyMMddHHmmss'
+$head = "<script src=`"custom/config.js?v=$v`"></script><script src=`"custom/debug-log.js?v=$v`"></script><script src=`"custom/fixes.js?v=$v`"></script><script src=`"custom/net-quality.js?v=$v`"></script><script src=`"custom/touch-gamepad.js?v=$v`"></script>"
+$tail = "<script src=`"custom/stream-extras.js?v=$v`"></script><link rel=stylesheet href=`"custom/theme.css?v=$v`">"
+$css = "<link rel=stylesheet href=`"custom/theme.css?v=$v`">"
 
 $html = Read-Text (Join-Path $backup 'stream.html')
 $anchor = '<script src=./config.js></script>'
@@ -97,6 +99,7 @@ elseif ((Get-Count $html '</head>') -eq 1) { $html = $html.Replace('</head>', $h
 else { throw "stream.html: couldn't find where to add the scripts." }
 if ((Get-Count $html '</body>') -ne 1) { throw "stream.html: couldn't find </body>." }
 $html = $html.Replace('</body>', $tail + '</body>')
+if ((Get-Count $html '<script src=stream.js></script>') -eq 1) { $html = $html.Replace('<script src=stream.js></script>', "<script src=`"stream.js?v=$v`"></script>") }
 Write-Text (Join-Path $static 'stream.html') $html
 Write-Host "    stream.html"
 
